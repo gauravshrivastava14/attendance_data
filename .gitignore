@@ -1,2 +1,9 @@
 node_modules/
 .env
+.neon
+.env.neon
+SITE_PASSWORD.txt
+.vercel
+
+.vercel
+.env*
