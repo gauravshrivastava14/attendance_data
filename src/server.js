@@ -3,34 +3,21 @@ const path = require('path');
 const express = require('express');
 const pool = require('./db');
 const reports = require('./reports');
+const { securityHeaders, sameOriginWrites, requireLogin } = require('./security');
 
 const app = express();
 
-// Optional login (HTTP Basic Auth). Enabled when APP_PASSWORD is set. Username defaults to "Admin".
-if (process.env.APP_PASSWORD) {
-  const crypto = require('crypto');
-  // Hashing gives equal-length buffers, so timingSafeEqual works for any input length.
-  const hash = (s) => crypto.createHash('sha256').update(s).digest();
-  const expectedUser = hash(process.env.APP_USERNAME || 'Admin');
-  const expectedPass = hash(process.env.APP_PASSWORD);
-  app.use((req, res, next) => {
-    const [scheme, encoded] = (req.headers.authorization || '').split(' ');
-    const decoded = scheme === 'Basic' ? Buffer.from(encoded || '', 'base64').toString() : '';
-    const sep = decoded.indexOf(':');
-    const user = sep >= 0 ? decoded.slice(0, sep) : '';
-    const pass = sep >= 0 ? decoded.slice(sep + 1) : '';
-    // Evaluate both checks so timing does not reveal which part was wrong.
-    const userOk = crypto.timingSafeEqual(hash(user), expectedUser);
-    const passOk = crypto.timingSafeEqual(hash(pass), expectedPass);
-    if (userOk && passOk) return next();
-    res.set('WWW-Authenticate', 'Basic realm="Attendance & Mess Manager"').status(401).send('Login required.');
-  });
-}
-
+app.disable('x-powered-by');
+app.use(securityHeaders(), requireLogin(), sameOriginWrites);
+app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_RANGE_DAYS = 366;
 const STATUSES = ['Present', 'Absent', 'Leave', 'Holiday', 'Week Off'];
 
 // Wraps async handlers so errors reach the error middleware.
@@ -43,7 +30,7 @@ function badRequest(message) {
 }
 
 function requireDate(value, name = 'date') {
-  if (!DATE_RE.test(value || '')) throw badRequest(`Invalid ${name}. Use YYYY-MM-DD.`);
+  if (!DATE_RE.test(value || '') || Number.isNaN(Date.parse(value))) throw badRequest(`Invalid ${name}. Use YYYY-MM-DD.`);
   return value;
 }
 
@@ -51,6 +38,7 @@ function requireRange(query) {
   const from = requireDate(query.from, 'from');
   const to = requireDate(query.to, 'to');
   if (from > to) throw badRequest('"from" must be before "to".');
+  if ((Date.parse(to) - Date.parse(from)) / 86400000 > MAX_RANGE_DAYS) throw badRequest('Period cannot be longer than one year.');
   return { from, to };
 }
 
@@ -77,9 +65,9 @@ app.get('/api/employees', wrap(async (req, res) => {
 }));
 
 app.post('/api/employees', wrap(async (req, res) => {
-  const name = (req.body.name || '').trim();
-  const empCode = (req.body.emp_code || '').trim();
-  const company = (req.body.company || '').trim();
+  const name = String(req.body.name || '').trim();
+  const empCode = String(req.body.emp_code || '').trim();
+  const company = String(req.body.company || '').trim();
   if (!name || !empCode) throw badRequest('Name and Employee ID are required.');
   const { rows } = await pool.query(
     `INSERT INTO employees (name, emp_code, company)
@@ -280,8 +268,6 @@ app.get('/api/documents/:id/file', wrap(async (req, res) => {
   res.set({
     'Content-Type': doc.mime_type,
     'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(doc.file_name)}`,
-    'X-Content-Type-Options': 'nosniff',
-    'Cache-Control': 'private, no-store',
   });
   res.send(doc.data);
 }));
@@ -350,6 +336,8 @@ app.get('/api/export/:type', wrap(async (req, res) => {
 app.use((err, req, res, next) => {
   if (err.code === '23505') return res.status(409).json({ error: 'Employee ID already exists.' });
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'File is too large. Maximum size is 4 MB.' });
+  // Class 22 = invalid data, 23 = constraint violation: bad input, not a server fault.
+  if (/^2[23]/.test(err.code || '')) return res.status(400).json({ error: 'Invalid data.' });
   if (!err.status) console.error(err);
   res.status(err.status || 500).json({ error: err.status ? err.message : 'Server error.' });
 });
@@ -357,7 +345,9 @@ app.use((err, req, res, next) => {
 // Start a local server only when run directly. On Vercel the app is exported as a function.
 if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;
-  app.listen(port, () => console.log(`Server running at http://localhost:${port}`));
+  // Without a password, accept connections from this computer only.
+  const host = process.env.APP_PASSWORD ? undefined : '127.0.0.1';
+  app.listen(port, host, () => console.log(`Server running at http://localhost:${port}`));
 }
 
 module.exports = app;
