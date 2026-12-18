@@ -4,13 +4,17 @@ Daily attendance and food (breakfast, lunch, dinner) tracking for any number of 
 
 ## Features
 
+- **Home**: today's status, this month's bill and the last 7 days. Click a day to open it.
 - **Attendance**: mark Present / Absent / Leave / Holiday / Week Off and in-time for every employee, per date.
 - **Food List**: tick breakfast, lunch, dinner per employee, per date.
-- **Mess Bill**: per person meal count and amount for any period (rates set in Settings).
+- **Monthly Sheet**: attendance and food for one employee for a whole month, saved once. **Fill blank days** marks Present, and Week Off on Sundays.
+- **Copy previous day**: repeat the previous day's attendance or food list, then change only what is different.
+- **Mess Bill**: per person meal count and amount for any period (rates set in Settings), with Print / PDF.
 - **Excel download**: attendance, food list and mess bill for any period.
 - **Records**: monthly attendance summary and every saved entry, with edit and delete.
 - **Documents**: upload, view, download, edit and delete important files (PDF, images, Word, Excel, TXT, CSV; max 4 MB each). Files are stored in the database.
 - **Employees**: add, rename, change ID, deactivate or delete.
+- **Easy to use**: works on mobile, and Ctrl+S saves the open page.
 - **Login**: set `APP_PASSWORD` (and optionally `APP_USERNAME`, default `Admin`) to require a login.
 
 ## Requirements

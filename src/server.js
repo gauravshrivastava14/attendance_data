@@ -57,6 +57,32 @@ async function inTransaction(fn) {
   }
 }
 
+// Saves one day for one employee. An empty status removes the entry.
+async function saveAttendance(client, employeeId, date, { status, in_time: inTime }) {
+  if (!status) {
+    await client.query('DELETE FROM attendance WHERE employee_id = $1 AND work_date = $2', [employeeId, date]);
+    return;
+  }
+  if (!STATUSES.includes(status)) throw badRequest(`Invalid status: ${status}`);
+  await client.query(
+    `INSERT INTO attendance (employee_id, work_date, status, in_time)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (employee_id, work_date)
+     DO UPDATE SET status = EXCLUDED.status, in_time = EXCLUDED.in_time`,
+    [employeeId, date, status, status === 'Present' && inTime ? inTime : null]
+  );
+}
+
+async function saveMeals(client, employeeId, date, { breakfast, lunch, dinner }) {
+  await client.query(
+    `INSERT INTO meals (employee_id, meal_date, breakfast, lunch, dinner)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (employee_id, meal_date)
+     DO UPDATE SET breakfast = EXCLUDED.breakfast, lunch = EXCLUDED.lunch, dinner = EXCLUDED.dinner`,
+    [employeeId, date, Boolean(breakfast), Boolean(lunch), Boolean(dinner)]
+  );
+}
+
 /* ---------- Employees ---------- */
 
 app.get('/api/employees', wrap(async (req, res) => {
@@ -117,20 +143,7 @@ app.post('/api/attendance', wrap(async (req, res) => {
   const date = requireDate(req.body.date);
   const records = Array.isArray(req.body.records) ? req.body.records : [];
   await inTransaction(async (client) => {
-    for (const r of records) {
-      if (!r.status) {
-        await client.query('DELETE FROM attendance WHERE employee_id = $1 AND work_date = $2', [r.employee_id, date]);
-        continue;
-      }
-      if (!STATUSES.includes(r.status)) throw badRequest(`Invalid status: ${r.status}`);
-      await client.query(
-        `INSERT INTO attendance (employee_id, work_date, status, in_time)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (employee_id, work_date)
-         DO UPDATE SET status = EXCLUDED.status, in_time = EXCLUDED.in_time`,
-        [r.employee_id, date, r.status, r.status === 'Present' && r.in_time ? r.in_time : null]
-      );
-    }
+    for (const r of records) await saveAttendance(client, r.employee_id, date, r);
   });
   res.json({ saved: records.length });
 }));
@@ -157,17 +170,26 @@ app.post('/api/meals', wrap(async (req, res) => {
   const date = requireDate(req.body.date);
   const records = Array.isArray(req.body.records) ? req.body.records : [];
   await inTransaction(async (client) => {
-    for (const r of records) {
-      await client.query(
-        `INSERT INTO meals (employee_id, meal_date, breakfast, lunch, dinner)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (employee_id, meal_date)
-         DO UPDATE SET breakfast = EXCLUDED.breakfast, lunch = EXCLUDED.lunch, dinner = EXCLUDED.dinner`,
-        [r.employee_id, date, Boolean(r.breakfast), Boolean(r.lunch), Boolean(r.dinner)]
-      );
-    }
+    for (const r of records) await saveMeals(client, r.employee_id, date, r);
   });
   res.json({ saved: records.length });
+}));
+
+/* ---------- Monthly sheet (many days for one employee) ---------- */
+
+app.post('/api/sheet', wrap(async (req, res) => {
+  const employeeId = Number(req.body.employee_id);
+  const days = Array.isArray(req.body.days) ? req.body.days : [];
+  if (!employeeId) throw badRequest('Employee is required.');
+  if (days.length > 31) throw badRequest('A sheet can have at most 31 days.');
+  await inTransaction(async (client) => {
+    for (const day of days) {
+      const date = requireDate(day.date);
+      await saveAttendance(client, employeeId, date, day);
+      await saveMeals(client, employeeId, date, day);
+    }
+  });
+  res.json({ saved: days.length });
 }));
 
 /* ---------- Records (all saved entries in a period) ---------- */

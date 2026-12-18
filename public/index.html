@@ -17,13 +17,21 @@
       </div>
     </div>
     <nav>
-      <button data-tab="attendance" class="active">
+      <button data-tab="home" class="active">
+        <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></svg>
+        Home
+      </button>
+      <button data-tab="attendance">
         <svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>
         Attendance
       </button>
       <button data-tab="meals">
         <svg viewBox="0 0 24 24"><path d="M3 2v7a3 3 0 0 0 6 0V2M6 2v20M17 2c-2 0-4 3-4 7s2 5 4 5v8"/></svg>
         Food List
+      </button>
+      <button data-tab="sheet">
+        <svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M9 10v11M15 10v11M3 15.5h18"/></svg>
+        Monthly Sheet
       </button>
       <button data-tab="bill">
         <svg viewBox="0 0 24 24"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4"/></svg>
@@ -50,8 +58,39 @@
   </aside>
 
   <main>
+    <!-- Home -->
+    <section id="home" class="tab active">
+      <div class="page-head">
+        <div>
+          <h1 id="homeHello"></h1>
+          <p id="homeDate"></p>
+        </div>
+      </div>
+
+      <div id="homeAlert" class="alert" hidden></div>
+
+      <div class="quick">
+        <button data-go="attendance"><b>Mark attendance</b><span id="qAtt">Today</span></button>
+        <button data-go="meals"><b>Fill food list</b><span id="qMeal">Today</span></button>
+        <button data-go="sheet"><b>Monthly sheet</b><span>Whole month, one person</span></button>
+        <button data-go="bill"><b>Mess bill</b><span>Print or download</span></button>
+      </div>
+
+      <div class="stats">
+        <div class="stat green"><span>Present today</span><b id="hPresent">-</b></div>
+        <div class="stat grey"><span>Not marked</span><b id="hNone">-</b></div>
+        <div class="stat blue"><span>Meals today</span><b id="hMeals">-</b></div>
+        <div class="stat purple"><span>This month's bill</span><b id="hBill">-</b></div>
+      </div>
+
+      <div class="card">
+        <div class="card-bar"><b>Last 7 days</b><span class="muted">Click a day to open it</span></div>
+        <div class="week" id="homeWeek"></div>
+      </div>
+    </section>
+
     <!-- Attendance -->
-    <section id="attendance" class="tab active">
+    <section id="attendance" class="tab">
       <div class="page-head">
         <div>
           <h1>Attendance</h1>
@@ -76,13 +115,14 @@
         <div class="card-bar">
           <input type="search" class="search" data-body="attBody" placeholder="Search employee...">
           <div class="actions">
+            <button id="attCopy" class="btn outline" title="Fill this day with the previous day's entries">Copy previous day</button>
             <button id="attClear" class="btn outline">Clear day</button>
             <button id="attAllPresent" class="btn ghost">Mark all Present</button>
             <button id="attSave" class="btn primary">Save Attendance</button>
           </div>
         </div>
         <div class="table-wrap">
-          <table>
+          <table class="stack">
             <thead><tr><th>#</th><th>Employee</th><th>Status</th><th>In-Time</th></tr></thead>
             <tbody id="attBody"></tbody>
           </table>
@@ -116,6 +156,7 @@
         <div class="card-bar">
           <input type="search" class="search" data-body="mealBody" placeholder="Search employee...">
           <div class="actions">
+            <button id="mealCopy" class="btn outline" title="Fill this day with the previous day's entries">Copy previous day</button>
             <button id="mealClear" class="btn outline">Clear day</button>
             <button class="btn ghost" data-all="breakfast">All Breakfast</button>
             <button class="btn ghost" data-all="lunch">All Lunch</button>
@@ -124,7 +165,7 @@
           </div>
         </div>
         <div class="table-wrap">
-          <table>
+          <table class="stack">
             <thead><tr><th>#</th><th>Employee</th><th>Meals</th><th class="num">Total</th></tr></thead>
             <tbody id="mealBody"></tbody>
           </table>
@@ -132,8 +173,49 @@
       </div>
     </section>
 
+    <!-- Monthly sheet -->
+    <section id="sheet" class="tab">
+      <div class="page-head">
+        <div>
+          <h1>Monthly Sheet</h1>
+          <p>Fill attendance and food for one employee for the whole month, then save once.</p>
+        </div>
+        <div class="date-nav">
+          <select id="shEmployee" aria-label="Employee"></select>
+          <input type="month" id="shMonth" aria-label="Month">
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat green"><span>Present</span><b id="shPresent">0</b></div>
+        <div class="stat amber"><span>Breakfast</span><b id="shB">0</b></div>
+        <div class="stat blue"><span>Lunch / Dinner</span><b id="shLD">0</b></div>
+        <div class="stat purple"><span>Amount</span><b id="shCost">Rs 0</b></div>
+      </div>
+
+      <div class="card">
+        <div class="card-bar">
+          <span class="muted" id="shHint"></span>
+          <div class="actions">
+            <button id="shFill" class="btn ghost" title="Only blank days up to today: Monday to Saturday Present, Sunday Week Off">Fill blank days</button>
+            <button id="sheetSave" class="btn primary">Save Sheet</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="stack sheet">
+            <thead><tr><th>Date</th><th>Status</th><th>In-Time</th><th>Meals</th></tr></thead>
+            <tbody id="shBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <!-- Bill -->
     <section id="bill" class="tab">
+      <div class="print-only">
+        <h2 id="printMess"></h2>
+        <p>MESS / FOOD EXPENSES<br><span id="printPeriod"></span></p>
+      </div>
       <div class="page-head">
         <div>
           <h1>Mess Bill &amp; Reports</h1>
@@ -160,6 +242,7 @@
             <button id="billShow" class="btn ghost">Apply</button>
           </div>
           <div class="actions">
+            <button id="billPrint" class="btn outline">Print / PDF</button>
             <button class="btn outline" data-export="attendance">&#8595; Attendance</button>
             <button class="btn outline" data-export="meals">&#8595; Food List</button>
             <button class="btn primary" data-export="bill">&#8595; Mess Bill</button>
@@ -175,6 +258,7 @@
           </table>
         </div>
       </div>
+      <div class="print-only sign"><span>Issued by: ____________________</span><span>Verified by: ____________________</span></div>
     </section>
 
     <!-- Records -->
