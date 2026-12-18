@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Attendance &amp; Mess Manager</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ctext x='16' y='21' font-size='13' font-family='Arial' font-weight='700' fill='white' text-anchor='middle'%3EAM%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">AM</div>
+      <div>
+        <div class="brand-name">Attendance &amp; Mess</div>
+        <div class="brand-sub">Manager</div>
+      </div>
+    </div>
+    <nav>
+      <button data-tab="attendance" class="active">
+        <svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>
+        Attendance
+      </button>
+      <button data-tab="meals">
+        <svg viewBox="0 0 24 24"><path d="M3 2v7a3 3 0 0 0 6 0V2M6 2v20M17 2c-2 0-4 3-4 7s2 5 4 5v8"/></svg>
+        Food List
+      </button>
+      <button data-tab="bill">
+        <svg viewBox="0 0 24 24"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4"/></svg>
+        Mess Bill
+      </button>
+      <button data-tab="employees">
+        <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>
+        Employees
+      </button>
+      <button data-tab="settings">
+        <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        Settings
+      </button>
+    </nav>
+    <div class="sidebar-foot" id="todayLabel"></div>
+  </aside>
+
+  <main>
+    <!-- Attendance -->
+    <section id="attendance" class="tab active">
+      <div class="page-head">
+        <div>
+          <h1>Attendance</h1>
+          <p>Mark daily attendance and in-time for every employee.</p>
+        </div>
+        <div class="date-nav">
+          <button class="icon-btn" data-shift="-1" data-target="attDate" title="Previous day">&#8249;</button>
+          <input type="date" id="attDate">
+          <button class="icon-btn" data-shift="1" data-target="attDate" title="Next day">&#8250;</button>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><span>Total</span><b id="aTotal">0</b></div>
+        <div class="stat green"><span>Present</span><b id="aPresent">0</b></div>
+        <div class="stat red"><span>Absent</span><b id="aAbsent">0</b></div>
+        <div class="stat amber"><span>Leave / Holiday</span><b id="aLeave">0</b></div>
+        <div class="stat grey"><span>Not marked</span><b id="aNone">0</b></div>
+      </div>
+
+      <div class="card">
+        <div class="card-bar">
+          <input type="search" class="search" data-body="attBody" placeholder="Search employee...">
+          <div class="actions">
+            <button id="attAllPresent" class="btn ghost">Mark all Present</button>
+            <button id="attSave" class="btn primary">Save Attendance</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Employee</th><th>Status</th><th>In-Time</th></tr></thead>
+            <tbody id="attBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Meals -->
+    <section id="meals" class="tab">
+      <div class="page-head">
+        <div>
+          <h1>Food List</h1>
+          <p>Tick the meals each employee took today.</p>
+        </div>
+        <div class="date-nav">
+          <button class="icon-btn" data-shift="-1" data-target="mealDate" title="Previous day">&#8249;</button>
+          <input type="date" id="mealDate">
+          <button class="icon-btn" data-shift="1" data-target="mealDate" title="Next day">&#8250;</button>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat amber"><span>Breakfast</span><b id="sumB">0</b></div>
+        <div class="stat green"><span>Lunch</span><b id="sumL">0</b></div>
+        <div class="stat blue"><span>Dinner</span><b id="sumD">0</b></div>
+        <div class="stat"><span>Total Meals</span><b id="sumT">0</b></div>
+        <div class="stat purple"><span>Day Cost</span><b id="sumCost">Rs 0</b></div>
+      </div>
+
+      <div class="card">
+        <div class="card-bar">
+          <input type="search" class="search" data-body="mealBody" placeholder="Search employee...">
+          <div class="actions">
+            <button class="btn ghost" data-all="breakfast">All Breakfast</button>
+            <button class="btn ghost" data-all="lunch">All Lunch</button>
+            <button class="btn ghost" data-all="dinner">All Dinner</button>
+            <button id="mealSave" class="btn primary">Save Food List</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Employee</th><th>Meals</th><th class="num">Total</th></tr></thead>
+            <tbody id="mealBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bill -->
+    <section id="bill" class="tab">
+      <div class="page-head">
+        <div>
+          <h1>Mess Bill &amp; Reports</h1>
+          <p>Monthly meal count, amount and Excel downloads.</p>
+        </div>
+        <div class="date-nav">
+          <input type="month" id="billMonth">
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><span>Employees</span><b id="billPeople">0</b></div>
+        <div class="stat amber"><span>Breakfasts</span><b id="billBreakfast">0</b></div>
+        <div class="stat green"><span>Lunch / Dinner</span><b id="billLD">0</b></div>
+        <div class="stat blue"><span>Total Meals</span><b id="billMeals">0</b></div>
+        <div class="stat purple"><span>Grand Total</span><b id="billAmount">Rs 0</b></div>
+      </div>
+
+      <div class="card">
+        <div class="card-bar">
+          <div class="range">
+            <label>From <input type="date" id="billFrom"></label>
+            <label>To <input type="date" id="billTo"></label>
+            <button id="billShow" class="btn ghost">Apply</button>
+          </div>
+          <div class="actions">
+            <button class="btn outline" data-export="attendance">&#8595; Attendance</button>
+            <button class="btn outline" data-export="meals">&#8595; Food List</button>
+            <button class="btn primary" data-export="bill">&#8595; Mess Bill</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>#</th><th>Employee</th><th class="num">Meals</th>
+                  <th id="bHead">Breakfast</th><th id="mHead">Lunch / Dinner</th><th class="num">Amount</th></tr>
+            </thead>
+            <tbody id="billBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Employees -->
+    <section id="employees" class="tab">
+      <div class="page-head">
+        <div>
+          <h1>Employees</h1>
+          <p>Add, edit or deactivate employees. Inactive employees are hidden from daily lists.</p>
+        </div>
+      </div>
+
+      <form id="empForm" class="card form-row">
+        <label>Full name <input id="empName" placeholder="e.g. Ritik Kumar" required></label>
+        <label>Employee ID <input id="empCode" placeholder="e.g. RWLKN170881" required></label>
+        <label>Company <input id="empCompany" placeholder="RAINWIRE SOLUTION PRIVATE LIMITED"></label>
+        <button type="submit" class="btn primary">+ Add Employee</button>
+      </form>
+
+      <div class="card">
+        <div class="card-bar">
+          <input type="search" class="search" data-body="empBody" placeholder="Search employee...">
+          <span class="muted" id="empCount"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Name</th><th>Employee ID</th><th>Company</th><th>Active</th><th></th></tr></thead>
+            <tbody id="empBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section id="settings" class="tab">
+      <div class="page-head">
+        <div>
+          <h1>Settings</h1>
+          <p>Meal rates used for the mess bill.</p>
+        </div>
+      </div>
+      <form id="setForm" class="card form">
+        <label>Mess name <input id="setMess"></label>
+        <div class="two">
+          <label>Breakfast rate (Rs) <input id="setB" type="number" min="0" step="0.01" required></label>
+          <label>Lunch / Dinner rate (Rs) <input id="setM" type="number" min="0" step="0.01" required></label>
+        </div>
+        <div><button type="submit" class="btn primary">Save Settings</button></div>
+      </form>
+    </section>
+  </main>
+
+  <div id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
