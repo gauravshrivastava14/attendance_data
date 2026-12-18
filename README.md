@@ -8,7 +8,10 @@ Daily attendance and food (breakfast, lunch, dinner) tracking for any number of 
 - **Food List**: tick breakfast, lunch, dinner per employee, per date.
 - **Mess Bill**: per person meal count and amount for any period (rates set in Settings).
 - **Excel download**: attendance, food list and mess bill for any period.
+- **Records**: monthly attendance summary and every saved entry, with edit and delete.
+- **Documents**: upload, view, download, edit and delete important files (PDF, images, Word, Excel, TXT, CSV; max 4 MB each). Files are stored in the database.
 - **Employees**: add, rename, change ID, deactivate or delete.
+- **Login**: set `APP_PASSWORD` (and optionally `APP_USERNAME`, default `Admin`) to require a login.
 
 ## Requirements
 
@@ -41,8 +44,11 @@ Vercel cannot reach a database on your own computer, so use a hosted PostgreSQL 
 3. On Vercel, import this GitHub repo. Framework preset: **Other** (Vercel detects the Express app in `src/server.js`).
 4. In Vercel project settings, add environment variables:
    - `DATABASE_URL` = hosted connection string
-   - `APP_PASSWORD` = a strong password (the site will ask for it; any username works)
+   - `APP_PASSWORD` = a strong password
+   - `APP_USERNAME` = login name (optional, default `Admin`)
 5. Deploy.
+
+When `db/schema.sql` changes (for example the `documents` table), run `npm run db:init` against the hosted database **before** pushing, so the live app finds the new tables.
 
 ## Import old Excel files
 

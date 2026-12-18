@@ -29,6 +29,14 @@
         <svg viewBox="0 0 24 24"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4"/></svg>
         Mess Bill
       </button>
+      <button data-tab="records">
+        <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        Records
+      </button>
+      <button data-tab="documents">
+        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13h6M9 17h6"/></svg>
+        Documents
+      </button>
       <button data-tab="employees">
         <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>
         Employees
@@ -68,6 +76,7 @@
         <div class="card-bar">
           <input type="search" class="search" data-body="attBody" placeholder="Search employee...">
           <div class="actions">
+            <button id="attClear" class="btn outline">Clear day</button>
             <button id="attAllPresent" class="btn ghost">Mark all Present</button>
             <button id="attSave" class="btn primary">Save Attendance</button>
           </div>
@@ -107,6 +116,7 @@
         <div class="card-bar">
           <input type="search" class="search" data-body="mealBody" placeholder="Search employee...">
           <div class="actions">
+            <button id="mealClear" class="btn outline">Clear day</button>
             <button class="btn ghost" data-all="breakfast">All Breakfast</button>
             <button class="btn ghost" data-all="lunch">All Lunch</button>
             <button class="btn ghost" data-all="dinner">All Dinner</button>
@@ -162,6 +172,80 @@
                   <th id="bHead">Breakfast</th><th id="mHead">Lunch / Dinner</th><th class="num">Amount</th></tr>
             </thead>
             <tbody id="billBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Records -->
+    <section id="records" class="tab">
+      <div class="page-head">
+        <div>
+          <h1>Records</h1>
+          <p>Every saved entry for the month. Edit opens that day; delete removes the entry.</p>
+        </div>
+        <div class="date-nav">
+          <input type="month" id="recMonth">
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-bar"><b>Attendance Summary</b></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Employee</th><th class="num">Present</th><th class="num">Absent</th><th class="num">Leave</th><th class="num">Holiday</th><th class="num">Week Off</th><th class="num">Meals</th></tr></thead>
+            <tbody id="recSummary"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-bar">
+          <div class="seg-tabs">
+            <button class="on" data-rec="attendance">Attendance entries</button>
+            <button data-rec="meals">Food entries</button>
+          </div>
+          <input type="search" class="search" data-body="recBody" placeholder="Search employee...">
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead id="recHead"></thead>
+            <tbody id="recBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Documents -->
+    <section id="documents" class="tab">
+      <div class="page-head">
+        <div>
+          <h1>Documents</h1>
+          <p>Keep important files in one place: bills, ID proofs, letters, receipts. Max 4 MB per file.</p>
+        </div>
+      </div>
+
+      <form id="docForm" class="card form-row docs">
+        <label>Title <input id="docTitle" placeholder="e.g. October mess bill" required></label>
+        <label>Category
+          <select id="docCategory">
+            <option>Bill</option><option>ID Proof</option><option>Letter</option><option>Receipt</option><option>Report</option><option selected>Other</option>
+          </select>
+        </label>
+        <label>Employee (optional) <select id="docEmployee"></select></label>
+        <label>File <input id="docFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv" required></label>
+        <button type="submit" class="btn primary" id="docUpload">&#8593; Upload</button>
+      </form>
+
+      <div class="card">
+        <div class="card-bar">
+          <input type="search" class="search" data-body="docBody" placeholder="Search documents...">
+          <span class="muted" id="docCount"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Title</th><th>Category</th><th>Employee</th><th>File</th><th>Added</th><th></th></tr></thead>
+            <tbody id="docBody"></tbody>
           </table>
         </div>
       </div>

@@ -6,15 +6,23 @@ const reports = require('./reports');
 
 const app = express();
 
-// Optional password protection (HTTP Basic Auth). Enabled when APP_PASSWORD is set.
+// Optional login (HTTP Basic Auth). Enabled when APP_PASSWORD is set. Username defaults to "Admin".
 if (process.env.APP_PASSWORD) {
   const crypto = require('crypto');
-  const expected = Buffer.from(process.env.APP_PASSWORD);
+  // Hashing gives equal-length buffers, so timingSafeEqual works for any input length.
+  const hash = (s) => crypto.createHash('sha256').update(s).digest();
+  const expectedUser = hash(process.env.APP_USERNAME || 'Admin');
+  const expectedPass = hash(process.env.APP_PASSWORD);
   app.use((req, res, next) => {
     const [scheme, encoded] = (req.headers.authorization || '').split(' ');
-    const password = scheme === 'Basic' ? Buffer.from(encoded || '', 'base64').toString().split(':').slice(1).join(':') : '';
-    const given = Buffer.from(password);
-    if (given.length === expected.length && crypto.timingSafeEqual(given, expected)) return next();
+    const decoded = scheme === 'Basic' ? Buffer.from(encoded || '', 'base64').toString() : '';
+    const sep = decoded.indexOf(':');
+    const user = sep >= 0 ? decoded.slice(0, sep) : '';
+    const pass = sep >= 0 ? decoded.slice(sep + 1) : '';
+    // Evaluate both checks so timing does not reveal which part was wrong.
+    const userOk = crypto.timingSafeEqual(hash(user), expectedUser);
+    const passOk = crypto.timingSafeEqual(hash(pass), expectedPass);
+    if (userOk && passOk) return next();
     res.set('WWW-Authenticate', 'Basic realm="Attendance & Mess Manager"').status(401).send('Login required.');
   });
 }
@@ -174,6 +182,125 @@ app.post('/api/meals', wrap(async (req, res) => {
   res.json({ saved: records.length });
 }));
 
+/* ---------- Records (all saved entries in a period) ---------- */
+
+app.get('/api/records', wrap(async (req, res) => {
+  const { from, to } = requireRange(req.query);
+  const [attendance, meals] = await Promise.all([
+    pool.query(
+      `SELECT a.employee_id, e.name, e.emp_code, a.work_date AS date, a.status,
+              TO_CHAR(a.in_time, 'HH24:MI') AS in_time
+       FROM attendance a JOIN employees e ON e.id = a.employee_id
+       WHERE a.work_date BETWEEN $1 AND $2
+       ORDER BY a.work_date DESC, e.name`,
+      [from, to]
+    ),
+    pool.query(
+      `SELECT m.employee_id, e.name, e.emp_code, m.meal_date AS date, m.breakfast, m.lunch, m.dinner
+       FROM meals m JOIN employees e ON e.id = m.employee_id
+       WHERE m.meal_date BETWEEN $1 AND $2 AND (m.breakfast OR m.lunch OR m.dinner)
+       ORDER BY m.meal_date DESC, e.name`,
+      [from, to]
+    ),
+  ]);
+  res.json({ attendance: attendance.rows, meals: meals.rows });
+}));
+
+app.delete('/api/records/:type/:employeeId/:date', wrap(async (req, res) => {
+  const tables = { attendance: ['attendance', 'work_date'], meals: ['meals', 'meal_date'] };
+  const target = tables[req.params.type];
+  if (!target) return res.status(404).json({ error: 'Unknown record type.' });
+  const date = requireDate(req.params.date);
+  await pool.query(
+    `DELETE FROM ${target[0]} WHERE employee_id = $1 AND ${target[1]} = $2`,
+    [Number(req.params.employeeId), date]
+  );
+  res.status(204).end();
+}));
+
+/* ---------- Documents ---------- */
+
+const MAX_DOC_BYTES = 4 * 1024 * 1024; // Vercel limits request bodies to 4.5 MB.
+const DOC_TYPES = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  txt: 'text/plain',
+  csv: 'text/csv',
+};
+const PREVIEWABLE = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp']);
+
+function docMeta(body) {
+  const title = String(body.title || '').trim();
+  if (!title) throw badRequest('Title is required.');
+  const employeeId = Number(body.employee_id) || null;
+  return { title: title.slice(0, 200), category: String(body.category || 'Other').trim().slice(0, 50), employeeId };
+}
+
+app.get('/api/documents', wrap(async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT d.id, d.title, d.category, d.employee_id, e.name AS employee_name,
+            d.file_name, d.mime_type, d.size_bytes, d.created_at
+     FROM documents d LEFT JOIN employees e ON e.id = d.employee_id
+     ORDER BY d.created_at DESC`
+  );
+  res.json(rows);
+}));
+
+// File is sent as the raw request body; details come in the query string.
+app.post('/api/documents', express.raw({ type: '*/*', limit: MAX_DOC_BYTES }), wrap(async (req, res) => {
+  const { title, category, employeeId } = docMeta(req.query);
+  const fileName = path.basename(String(req.query.file_name || '')).slice(0, 200);
+  const mime = DOC_TYPES[path.extname(fileName).slice(1).toLowerCase()];
+  if (!mime) throw badRequest('File type not allowed. Use PDF, image, Word, Excel, TXT or CSV.');
+  if (!Buffer.isBuffer(req.body) || !req.body.length) throw badRequest('File is empty.');
+
+  const { rows } = await pool.query(
+    `INSERT INTO documents (title, category, employee_id, file_name, mime_type, size_bytes, data)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [title, category, employeeId, fileName, mime, req.body.length, req.body]
+  );
+  res.status(201).json({ id: rows[0].id });
+}));
+
+app.get('/api/documents/:id/file', wrap(async (req, res) => {
+  const { rows } = await pool.query(
+    'SELECT file_name, mime_type, data FROM documents WHERE id = $1',
+    [Number(req.params.id)]
+  );
+  if (!rows.length) return res.status(404).json({ error: 'Document not found.' });
+  const doc = rows[0];
+  const inline = req.query.view === '1' && PREVIEWABLE.has(doc.mime_type);
+  res.set({
+    'Content-Type': doc.mime_type,
+    'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(doc.file_name)}`,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'private, no-store',
+  });
+  res.send(doc.data);
+}));
+
+app.patch('/api/documents/:id', wrap(async (req, res) => {
+  const { title, category, employeeId } = docMeta(req.body);
+  const { rowCount } = await pool.query(
+    'UPDATE documents SET title = $1, category = $2, employee_id = $3 WHERE id = $4',
+    [title, category, employeeId, Number(req.params.id)]
+  );
+  if (!rowCount) return res.status(404).json({ error: 'Document not found.' });
+  res.status(204).end();
+}));
+
+app.delete('/api/documents/:id', wrap(async (req, res) => {
+  await pool.query('DELETE FROM documents WHERE id = $1', [Number(req.params.id)]);
+  res.status(204).end();
+}));
+
 /* ---------- Settings ---------- */
 
 app.get('/api/settings', wrap(async (req, res) => {
@@ -222,6 +349,7 @@ app.get('/api/export/:type', wrap(async (req, res) => {
 
 app.use((err, req, res, next) => {
   if (err.code === '23505') return res.status(409).json({ error: 'Employee ID already exists.' });
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'File is too large. Maximum size is 4 MB.' });
   if (!err.status) console.error(err);
   res.status(err.status || 500).json({ error: err.status ? err.message : 'Server error.' });
 });

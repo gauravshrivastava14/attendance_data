@@ -24,6 +24,18 @@ CREATE TABLE IF NOT EXISTS meals (
   PRIMARY KEY (employee_id, meal_date)
 );
 
+CREATE TABLE IF NOT EXISTS documents (
+  id          SERIAL PRIMARY KEY,
+  title       VARCHAR(200) NOT NULL,
+  category    VARCHAR(50) NOT NULL DEFAULT 'Other',
+  employee_id INT REFERENCES employees(id) ON DELETE SET NULL,
+  file_name   VARCHAR(200) NOT NULL,
+  mime_type   VARCHAR(100) NOT NULL,
+  size_bytes  INT NOT NULL,
+  data        BYTEA NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS settings (
   key   VARCHAR(50) PRIMARY KEY,
   value VARCHAR(255) NOT NULL

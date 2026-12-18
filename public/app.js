@@ -58,14 +58,22 @@ window.addEventListener('beforeunload', (e) => { if (dirty.attendance || dirty.m
 
 /* ---------- Tabs ---------- */
 const loaders = {};
+function openTab(tab) {
+  document.querySelectorAll('nav button, .tab').forEach((el) => el.classList.remove('active'));
+  document.querySelector(`nav button[data-tab="${tab}"]`).classList.add('active');
+  $(tab).classList.add('active');
+  loaders[tab]?.();
+}
 document.querySelectorAll('nav button').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('nav button, .tab').forEach((el) => el.classList.remove('active'));
-    btn.classList.add('active');
-    $(btn.dataset.tab).classList.add('active');
-    loaders[btn.dataset.tab]?.();
-  });
+  btn.addEventListener('click', () => openTab(btn.dataset.tab));
 });
+
+// Month input value 'YYYY-MM' -> first and last date of that month.
+function monthRange(value) {
+  const [y, m] = value.split('-').map(Number);
+  return { from: localIso(new Date(y, m - 1, 1)), to: localIso(new Date(y, m, 0)) };
+}
+const fmtDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', weekday: 'short' });
 
 /* ---------- Shared: date arrows and search ---------- */
 document.querySelectorAll('[data-shift]').forEach((btn) => {
@@ -143,6 +151,13 @@ $('attAllPresent').addEventListener('click', () => {
   updateAttStats();
 });
 
+$('attClear').addEventListener('click', () => {
+  document.querySelectorAll('#attBody tr[data-id]').forEach((tr) => setStatus(tr, ''));
+  setDirty('attendance', true);
+  updateAttStats();
+  toast('Cleared. Press Save to remove this day\'s attendance.');
+});
+
 $('attSave').addEventListener('click', safe(async () => {
   const records = [...document.querySelectorAll('#attBody tr[data-id]')].map((tr) => ({
     employee_id: Number(tr.dataset.id),
@@ -206,6 +221,13 @@ document.querySelectorAll('[data-all]').forEach((btn) => {
   });
 });
 
+$('mealClear').addEventListener('click', () => {
+  document.querySelectorAll('#mealBody .chip.on').forEach((c) => c.classList.remove('on'));
+  setDirty('meals', true);
+  updateMealTotals();
+  toast('Cleared. Press Save to remove this day\'s meals.');
+});
+
 $('mealSave').addEventListener('click', safe(async () => {
   const records = [...document.querySelectorAll('#mealBody tr[data-id]')].map((tr) => {
     const rec = { employee_id: Number(tr.dataset.id) };
@@ -219,9 +241,9 @@ $('mealSave').addEventListener('click', safe(async () => {
 
 /* ---------- Bill ---------- */
 function setMonthRange() {
-  const [y, m] = $('billMonth').value.split('-').map(Number);
-  $('billFrom').value = localIso(new Date(y, m - 1, 1));
-  $('billTo').value = localIso(new Date(y, m, 0));
+  const { from, to } = monthRange($('billMonth').value);
+  $('billFrom').value = from;
+  $('billTo').value = to;
 }
 
 const rangeQuery = () => `from=${$('billFrom').value}&to=${$('billTo').value}`;
@@ -251,6 +273,149 @@ $('billShow').addEventListener('click', loaders.bill);
 document.querySelectorAll('[data-export]').forEach((btn) => {
   btn.addEventListener('click', () => { window.location = `/api/export/${btn.dataset.export}?${rangeQuery()}`; });
 });
+
+/* ---------- Records ---------- */
+let records = { attendance: [], meals: [] };
+let recType = 'attendance';
+const mealPills = (r) => MEALS.filter((m) => r[m]).map((m) => `<span class="pill ${m}">${m[0].toUpperCase() + m.slice(1)}</span>`).join('');
+
+function renderRecSummary() {
+  const people = new Map();
+  const get = (r) => {
+    if (!people.has(r.employee_id)) people.set(r.employee_id, { name: r.name, code: r.emp_code, meals: 0 });
+    return people.get(r.employee_id);
+  };
+  records.attendance.forEach((r) => { const p = get(r); p[r.status] = (p[r.status] || 0) + 1; });
+  records.meals.forEach((r) => { get(r).meals += MEALS.filter((m) => r[m]).length; });
+  const list = [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
+  $('recSummary').innerHTML = list.length ? list.map((p) => `
+    <tr>
+      <td>${personCell(p.name, p.code)}</td>
+      ${STATUSES.map((s) => `<td class="num">${p[s] || 0}</td>`).join('')}
+      <td class="num"><span class="count-badge">${p.meals}</span></td>
+    </tr>`).join('') : emptyRow(7, 'No entries in this month.');
+}
+
+function renderRecList() {
+  const isAtt = recType === 'attendance';
+  $('recHead').innerHTML = `<tr><th>Date</th><th>Employee</th><th>${isAtt ? 'Status' : 'Meals'}</th>${isAtt ? '<th>In-Time</th>' : ''}<th></th></tr>`;
+  const rows = records[recType];
+  $('recBody').innerHTML = rows.length ? rows.map((r) => `
+    <tr data-search="${searchKey(r)}" data-emp="${r.employee_id}" data-date="${r.date}">
+      <td>${fmtDate(r.date)}</td>
+      <td>${personCell(r.name, r.emp_code)}</td>
+      <td>${isAtt ? `<span class="pill ${esc(r.status.replace(' ', ''))}">${esc(r.status)}</span>` : mealPills(r)}</td>
+      ${isAtt ? `<td>${r.in_time || '<span class="muted">-</span>'}</td>` : ''}
+      <td class="row-actions"><button class="btn ghost small edit">Edit</button> <button class="btn danger small delete">Delete</button></td>
+    </tr>`).join('') : emptyRow(isAtt ? 5 : 4, 'No entries in this month.');
+  document.querySelector('.search[data-body="recBody"]').dispatchEvent(new Event('input'));
+}
+
+loaders.records = safe(async () => {
+  const { from, to } = monthRange($('recMonth').value);
+  records = await api(`/api/records?from=${from}&to=${to}`);
+  renderRecSummary();
+  renderRecList();
+});
+
+$('recMonth').addEventListener('change', loaders.records);
+document.querySelectorAll('[data-rec]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-rec]').forEach((b) => b.classList.toggle('on', b === btn));
+    recType = btn.dataset.rec;
+    renderRecList();
+  });
+});
+
+$('recBody').addEventListener('click', safe(async (e) => {
+  const tr = e.target.closest('tr[data-emp]');
+  if (!tr) return;
+  if (e.target.classList.contains('edit')) {
+    const isAtt = recType === 'attendance';
+    $(isAtt ? 'attDate' : 'mealDate').value = tr.dataset.date;
+    openTab(isAtt ? 'attendance' : 'meals');
+  } else if (e.target.classList.contains('delete')) {
+    if (!confirm(`Delete this ${recType === 'attendance' ? 'attendance' : 'food'} entry?`)) return;
+    await api(`/api/records/${recType}/${tr.dataset.emp}/${tr.dataset.date}`, { method: 'DELETE' });
+    toast('Entry deleted');
+    loaders.records();
+  }
+}));
+
+/* ---------- Documents ---------- */
+const DOC_CATEGORIES = ['Bill', 'ID Proof', 'Letter', 'Receipt', 'Report', 'Other'];
+const MAX_DOC_MB = 4;
+const fileSize = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const PREVIEWABLE = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
+let employeesCache = [];
+
+const employeeOptions = (selected) => `<option value="">-- None --</option>${employeesCache
+  .map((e) => `<option value="${e.id}" ${e.id === selected ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}`;
+const categoryOptions = (selected) => DOC_CATEGORIES
+  .map((c) => `<option ${c === selected ? 'selected' : ''}>${c}</option>`).join('');
+
+loaders.documents = safe(async () => {
+  const [docs, emps] = await Promise.all([api('/api/documents'), api('/api/employees')]);
+  employeesCache = emps;
+  $('docEmployee').innerHTML = employeeOptions(null);
+  $('docCount').textContent = `${docs.length} document${docs.length === 1 ? '' : 's'}`;
+  $('docBody').innerHTML = docs.length ? docs.map((d) => `
+    <tr data-id="${d.id}" data-search="${esc(`${d.title} ${d.category} ${d.employee_name || ''} ${d.file_name}`.toLowerCase())}">
+      <td><input class="cell title" value="${esc(d.title)}"></td>
+      <td><select class="cell category">${categoryOptions(d.category)}</select></td>
+      <td><select class="cell employee">${employeeOptions(d.employee_id)}</select></td>
+      <td><div class="file-name" title="${esc(d.file_name)}">${esc(d.file_name)}</div><div class="file-size">${fileSize(d.size_bytes)}</div></td>
+      <td class="muted">${new Date(d.created_at).toLocaleDateString('en-IN')}</td>
+      <td class="row-actions">
+        ${PREVIEWABLE.includes(d.mime_type) ? `<a class="btn ghost small" href="/api/documents/${d.id}/file?view=1" target="_blank" rel="noopener">View</a>` : ''}
+        <a class="btn outline small" href="/api/documents/${d.id}/file">&#8595;</a>
+        <button class="btn ghost small save">Update</button>
+        <button class="btn danger small delete">Delete</button>
+      </td>
+    </tr>`).join('') : emptyRow(6, 'No documents yet. Upload the first one above.');
+});
+
+$('docForm').addEventListener('submit', safe(async (e) => {
+  e.preventDefault();
+  const file = $('docFile').files[0];
+  if (!file) return;
+  if (file.size > MAX_DOC_MB * 1048576) throw new Error(`File is too large. Maximum size is ${MAX_DOC_MB} MB.`);
+  const params = new URLSearchParams({
+    title: $('docTitle').value, category: $('docCategory').value,
+    employee_id: $('docEmployee').value, file_name: file.name,
+  });
+  const btn = $('docUpload');
+  btn.disabled = true;
+  btn.textContent = 'Uploading...';
+  try {
+    const res = await fetch(`/api/documents?${params}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Upload failed');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '&#8593; Upload';
+  }
+  e.target.reset();
+  toast('Document uploaded');
+  loaders.documents();
+}));
+
+$('docBody').addEventListener('click', safe(async (e) => {
+  const tr = e.target.closest('tr[data-id]');
+  if (!tr) return;
+  if (e.target.classList.contains('save')) {
+    await api(`/api/documents/${tr.dataset.id}`, {
+      method: 'PATCH',
+      body: { title: tr.querySelector('.title').value, category: tr.querySelector('.category').value, employee_id: tr.querySelector('.employee').value },
+    });
+    toast('Document updated');
+    loaders.documents();
+  } else if (e.target.classList.contains('delete')) {
+    if (!confirm('Delete this document permanently?')) return;
+    await api(`/api/documents/${tr.dataset.id}`, { method: 'DELETE' });
+    toast('Document deleted');
+    loaders.documents();
+  }
+}));
 
 /* ---------- Employees ---------- */
 loaders.employees = safe(async () => {
@@ -318,7 +483,7 @@ $('setForm').addEventListener('submit', safe(async (e) => {
 /* ---------- Init ---------- */
 $('todayLabel').textContent = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 $('attDate').value = $('mealDate').value = today();
-$('billMonth').value = today().slice(0, 7);
+$('billMonth').value = $('recMonth').value = today().slice(0, 7);
 setMonthRange();
 safe(loadSettings)();
 loaders.attendance();
